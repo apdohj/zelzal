@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مراقب الزلازل | Earthquake Monitor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;600;700;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- شريط علوي -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo pulse-ring">
+        <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M3 21l4-7 3 4 3-9 4 8 3-6" />
+          <path d="M3 21h18" opacity="0.5" />
+        </svg>
+      </div>
+      <div>
+        <h1>مراقب الزلازل</h1>
+        <p>رصد مباشر من المصادر الدولية والشرق الأوسط</p>
+      </div>
+    </div>
+    <div class="topbar-stats">
+      <div class="live-badge"><span class="dot"></span> مباشر</div>
+      <div class="clock" id="clock">--:--:--</div>
+    </div>
+  </header>
+
+  <!-- لوحة التحكم -->
+  <section class="controls">
+    <div class="control-group">
+      <label>المصدر</label>
+      <select id="source">
+        <option value="usgs">USGS — دولي (الولايات المتحدة)</option>
+        <option value="emsc">EMSC — أوروبا والشرق الأوسط</option>
+        <option value="both" selected>كلا المصدرين (مدمج)</option>
+      </select>
+    </div>
+    <div class="control-group">
+      <label>المنطقة</label>
+      <select id="region">
+        <option value="global" selected>العالم كله</option>
+        <option value="middleEast">الشرق الأوسط</option>
+        <option value="turkey">تركيا واليونان</option>
+        <option value="iran">إيران</option>
+        <option value="arabia">شبه الجزيرة العربية</option>
+        <option value="egypt">مصر ودلتا النيل</option>
+      </select>
+    </div>
+    <div class="control-group">
+      <label>الفترة الزمنية</label>
+      <select id="timeframe">
+        <option value="hour">آخر ساعة</option>
+        <option value="day" selected>آخر 24 ساعة</option>
+        <option value="week">آخر أسبوع</option>
+        <option value="month">آخر شهر</option>
+      </select>
+    </div>
+    <div class="control-group">
+      <label>أدنى قوة (مقدار)</label>
+      <select id="minmag">
+        <option value="0.5">0.5 +</option>
+        <option value="2.5" selected>2.5 +</option>
+        <option value="4.0">4.0 +</option>
+        <option value="5.0">5.0 +</option>
+        <option value="6.0">6.0 +</option>
+      </select>
+    </div>
+    <div class="control-group actions">
+      <button id="refreshBtn" class="btn btn-primary">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+        تحديث الآن
+      </button>
+      <button id="autoBtn" class="btn btn-toggle active">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
+        تلقائي
+      </button>
+    </div>
+  </section>
+
+  <!-- شريط الحالة -->
+  <div id="statusBar" class="status-bar">
+    <span id="statusText">جارٍ تحميل البيانات...</span>
+    <span id="lastUpdate"></span>
+  </div>
+
+  <!-- الإحصائيات -->
+  <section class="stats">
+    <div class="stat-card primary">
+      <div class="stat-icon">🌍</div>
+      <div>
+        <div class="stat-value" id="statCount">0</div>
+        <div class="stat-label">عدد الزلازل</div>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon">💥</div>
+      <div>
+        <div class="stat-value" id="statMax">--</div>
+        <div class="stat-label">أقوى زلزال (مقدار)</div>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon">⛏️</div>
+      <div>
+        <div class="stat-value" id="statDepth">--</div>
+        <div class="stat-label">متوسط العمق (كم)</div>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon">⚡</div>
+      <div>
+        <div class="stat-value" id="statLatest">--</div>
+        <div class="stat-label">أحدث زلزال</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- الخريطة + التفاصيل -->
+  <section class="main-grid">
+    <div class="panel map-panel">
+      <div class="panel-head">
+        <h2>خريطة الزلازل</h2>
+        <div class="legend">
+          <span class="lg"><i class="swatch c1"></i> &lt;3</span>
+          <span class="lg"><i class="swatch c2"></i> 3-4</span>
+          <span class="lg"><i class="swatch c3"></i> 4-5</span>
+          <span class="lg"><i class="swatch c4"></i> 5-6</span>
+          <span class="lg"><i class="swatch c5"></i> 6+</span>
+        </div>
+      </div>
+      <div id="map"></div>
+    </div>
+
+    <aside class="panel detail-panel">
+      <div class="panel-head">
+        <h2>تفاصيل الزلزال</h2>
+      </div>
+      <div id="detailBox" class="detail-box">
+        <div class="empty-state">
+          <svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M12 3v6M12 15v6M5.6 7l5.2 3M13.2 14l5.2 3M5.6 17l5.2-3M13.2 10l5.2-3"/></svg>
+          <p>اضغط على أي زلزال على الخريطة أو في الجدول لعرض كامل المعلومات</p>
+        </div>
+      </div>
+    </aside>
+  </section>
+
+  <!-- الجدول -->
+  <section class="panel table-panel">
+    <div class="panel-head">
+      <h2>قائمة الزلازل الكاملة</h2>
+      <div class="table-tools">
+        <input type="text" id="searchInput" placeholder="🔍 ابحث عن دولة أو مدينة..." />
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table id="quakeTable">
+        <thead>
+          <tr>
+            <th>التاريخ / الوقت</th>
+            <th>الموقع</th>
+            <th>الدولة</th>
+            <th>المقدار</th>
+            <th>العمق (كم)</th>
+            <th>الخط عرض / طول</th>
+            <th>المصدر</th>
+          </tr>
+        </thead>
+        <tbody id="quakeBody"></tbody>
+      </table>
+      <div id="tableEmpty" class="empty-state hidden">لا توجد زلازل مطابقة للفلاتر المحددة</div>
+    </div>
+  </section>
+
+  <footer class="footer">
+    بيانات الزلازل من <a href="https://earthquake.usgs.gov" target="_blank" rel="noopener">USGS</a> و
+    <a href="https://www.emsc-csem.org" target="_blank" rel="noopener">EMSC</a> — محدّثة تلقائيًا. للأغراض التعليمية والإرشادية فقط.
+  </footer>
+
+  <!-- نافذة التفاصيل -->
+  <div id="modal" class="modal hidden">
+    <div class="modal-card" id="modalCard"></div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
